@@ -24,6 +24,7 @@ import { useClients } from "@/hooks/useClients";
 import { useInvoice } from "@/hooks/useInvoice";
 import { useQuotes } from "@/hooks/useQuotes";
 import { useTheme } from "@/hooks/useTheme";
+import { computeClientHydration as computeHydrationFromRecord } from "@/lib/clientHydration";
 import {
   buildItemsFromAI,
   buildMetaUpdateFromAI,
@@ -148,21 +149,9 @@ function App() {
   // Retourne le `Partial<ClientInfo>` à appliquer, ou null si rien à hydrater.
   // L'appelant doit utiliser `hydrateClient` (et pas `updateClient`) pour que
   // le save qui suit immédiatement voie bien les champs hydratés via stateRef.
-  const computeClientHydration = (current: ClientInfo): Partial<ClientInfo> | null => {
-    const match = findExactByName(current.companyName);
-    if (!match) return null;
-    const patch: Partial<ClientInfo> = {};
-    for (const [key, value] of Object.entries(match)) {
-      if (key === "id") continue;
-      if (typeof value !== "string" || value.trim() === "") continue;
-      const k = key as keyof ClientInfo;
-      const currentValue = current[k];
-      if (typeof currentValue === "string" && currentValue.trim() === "") {
-        (patch as Record<string, string>)[k] = value;
-      }
-    }
-    return Object.keys(patch).length > 0 ? patch : null;
-  };
+  // Contact et Service ne sont jamais complétés ici (cf. lib/clientHydration).
+  const computeClientHydration = (current: ClientInfo): Partial<ClientInfo> | null =>
+    computeHydrationFromRecord(current, findExactByName(current.companyName));
 
   // --- Handlers factures ---
   const handleDownloadPDF = async () => {

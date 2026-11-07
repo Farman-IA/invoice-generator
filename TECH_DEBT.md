@@ -6,6 +6,20 @@ clôture (idéalement chiffré ou conditionné à un événement).
 
 ## Ouvertes
 
+### 2026-11-07 — Suites de l'incident FAC-2026-259 (nom parasite dans « Service »)
+- **Périmètre** :
+  - **Doublon carnet** : « Cap Compétences » et « CAP COMPETENCES » sont 2 fiches
+    distinctes (`sameCompanyName` ne neutralise pas les accents). À fusionner à
+    la main dans le carnet, ou normaliser les accents dans la comparaison.
+  - **Voie IA** (`mergeClientFromAI`) : recopie encore Contact/Service du carnet
+    quand l'IA reconnaît un client (visible dans le formulaire avant
+    finalisation). Pour Cap Compétences, l'ancien contact peut donc revenir si
+    le message n'en cite pas. Volontairement gardé : utile pour les clients au
+    contact stable (CNRS-SCD, Allianz, Université de Lorraine).
+- **Raison du report** : hors du correctif demandé ; arbitrage métier client par client.
+- **Critère de clôture** : un nouveau nom parasite constaté via la voie IA, ou
+  décision de Farman de fusionner les doublons.
+
 ### 2026-06-17 — Suggestions audit « IA dans les devis » (non bloquantes)
 - **Périmètre** :
   - **Duplication des 2 handlers IA** (`handleApplyAIData` / `handleApplyAIDataQuote`

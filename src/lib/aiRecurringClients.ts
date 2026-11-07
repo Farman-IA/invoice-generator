@@ -33,7 +33,8 @@ export const RECURRING_CLIENTS: RecurringClient[] = [
     rules: `- Décomposition EXACTE de l'adresse (ne JAMAIS improviser une autre répartition) :
   clientAddress: "4 rue Frédéric-Guillaume Raiffeisen", clientPostalCode: "67913", clientCity: "STRASBOURG CEDEX 9".
   Ne RIEN mettre dans clientAddressLine2 ni clientDepartment pour ce client.
-- Contact récurrent : Alexiane BELMOSTEFAOUI → contactName UNIQUEMENT (jamais dans clientDepartment).
+- CONTACT : il CHANGE d'une session à l'autre. Remplis contactName UNIQUEMENT si le message nomme explicitement un contact ; sinon laisse-le vide. N'invente jamais et ne reprends jamais un ancien nom de contact.
+- clientDepartment : TOUJOURS vide pour ce client. Ne mets JAMAIS un nom de personne dans clientDepartment.
 - CONTEXTE : CAP COMPETENCES demande de facturer des déjeuners par SESSION de formation. Chaque session a : une date, un nombre de déjeuners (personnes), un responsable de groupe, et un "code session" au format XXXXXXX-XXXXXX-XXX (ex: 0028310-000062-001). Un même message peut contenir PLUSIEURS sessions.
 - RÈGLE : chaque session = UNE ligne de facture séparée.
   quantity = nombre de déjeuners de la session.
