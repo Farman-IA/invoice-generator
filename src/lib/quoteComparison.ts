@@ -1,16 +1,26 @@
 // Compare la proposition de l'IA avec le devis que le document cite
 // (ex: bon de commande de la Ville de Metz « Référence DEVIS DEV-2026-035 »).
 //
-// Décision de Farman (04/12/2026) : la facture suit les prix du bon de
-// commande, car c'est le montant engagé par le client. Ce module ne MODIFIE
-// donc rien : il PRÉVIENT seulement quand le total diffère de celui du devis
-// (ex: 27,28 € HT arrondis par la mairie → 2 250,60 € au lieu de 2 250,00 €),
-// pour que l'utilisateur comprenne l'écart et choisisse avant d'appliquer.
+// Décision de Farman (04/12/2026, Ville de Metz) : « ça doit faire 75 × 30 =
+// 2 250, c'est ce que Pokky a facturé ». Quand le client a seulement converti
+// notre prix TTC en HT et l'a arrondi (30 € TTC → 27,28 € HT), la facture
+// reprend le prix TTC du devis : 2 250,00 € et non 2 250,60 €. Ce n'est
+// jamais fait en silence : le chat explique le changement avant « Appliquer ».
+// Tout autre écart (quantité, vrai changement de prix) garde les chiffres du
+// document et affiche seulement une alerte.
 
 import { buildItemsFromAI } from '@/lib/applyAIData'
 import { calculateTotals, formatEuro } from '@/lib/calculations'
 import { getEffectiveUnitPriceHT, toCents } from '@/lib/money'
 import type { LineItem, ParsedInvoiceData, PriceMode, SavedQuote } from '@/types/invoice'
+
+type ParsedItem = ParsedInvoiceData['items'][number]
+
+// Résultat : la proposition à montrer dans l'aperçu + le texte d'explication
+export interface QuoteReconciliation {
+  data: ParsedInvoiceData
+  notice: string | null
+}
 
 // Ramène une référence à ses seules lettres et chiffres, en majuscules :
 // « dev 2026-035 » et « DEV-2026-035 » désignent le même devis.
@@ -29,10 +39,7 @@ export function findQuoteByReference(reference: string, quotes: SavedQuote[]): S
 // le prix HT du document : c'est le cas « le client a converti notre prix TTC
 // en HT et l'a arrondi ». Seules les lignes du document saisies en HT sont
 // concernées (une ligne en TTC garde déjà le TTC exact).
-function findRoundedQuoteLine(
-  item: ParsedInvoiceData['items'][number],
-  quoteItems: LineItem[],
-): LineItem | null {
+function findRoundedQuoteLine(item: ParsedItem, quoteItems: LineItem[]): LineItem | null {
   if (item.unitPriceTTC != null) return null
   return quoteItems.find(q =>
     q.vatRate === item.vatRate
@@ -41,51 +48,64 @@ function findRoundedQuoteLine(
   ) ?? null
 }
 
-// Construit l'alerte à afficher dans le chat, ou null s'il n'y a rien à
-// signaler (pas de devis cité, devis absent de l'appli, totaux identiques).
-// priceMode (mode de prix HT/TTC de l'émetteur) : le total est calculé
-// exactement comme il le sera sur la facture.
-export function buildQuoteMismatchNotice(
+// Total TTC calculé exactement comme il le sera sur la facture
+function proposalTotalTTC(data: ParsedInvoiceData, priceMode: PriceMode): number {
+  return calculateTotals(buildItemsFromAI(data, priceMode)).totalTTC
+}
+
+// Rapproche la proposition de l'IA du devis cité. Renvoie la proposition
+// inchangée et aucun texte s'il n'y a rien à signaler (pas de devis cité,
+// devis absent de l'appli, totaux identiques).
+export function reconcileWithQuote(
   data: ParsedInvoiceData,
   quotes: SavedQuote[],
   priceMode: PriceMode,
-): string | null {
-  if (!data.quoteReference || !data.items?.length) return null
+): QuoteReconciliation {
+  const unchanged = { data, notice: null }
+  if (!data.quoteReference || !data.items?.length) return unchanged
   const quote = findQuoteByReference(data.quoteReference, quotes)
-  if (!quote) return null
+  if (!quote) return unchanged
+  const number = quote.quote.number
 
-  // proposalTTC = total TTC de la proposition ; quoteTTC = total TTC du devis
-  // (remise comprise, calculé comme dans le tableau de bord).
-  const proposalTTC = calculateTotals(buildItemsFromAI(data, priceMode)).totalTTC
+  // 1) Reprendre le prix TTC du devis sur les lignes arrondies par le client.
+  //    Le HT est recalculé depuis ce TTC (invariant : HT = round2(TTC / (1 + TVA))).
+  //    details = une phrase d'explication par ligne dont le prix est repris.
+  const details: string[] = []
+  const items = data.items.map(item => {
+    const quoteLine = findRoundedQuoteLine(item, quote.quote.items)
+    if (!quoteLine?.unitPriceTTC) return item
+    const ttc = quoteLine.unitPriceTTC
+    let detail = `• « ${item.description} » : ${formatEuro(ttc)} € TTC comme sur le devis (le document indique ${formatEuro(item.unitPrice)} € HT, c'est le même prix converti et arrondi)`
+    if (quoteLine.quantity !== item.quantity) detail += ` ; quantité : ${item.quantity} ici, ${quoteLine.quantity} sur le devis`
+    details.push(`${detail}.`)
+    return { ...item, unitPriceTTC: ttc, unitPrice: getEffectiveUnitPriceHT(0, ttc, item.vatRate) }
+  })
+  const proposal = details.length > 0 ? { ...data, items } : data
+
+  // 2) Comparer les totaux. documentTTC = total avec les prix du document ;
+  //    proposalTTC = total de la proposition ; quoteTTC = total du devis
+  //    (remise comprise, calculé comme dans le tableau de bord) ;
+  //    sameAsQuote = la proposition tombe au centime sur le total du devis.
+  const documentTTC = proposalTotalTTC(data, priceMode)
+  const proposalTTC = details.length > 0 ? proposalTotalTTC(proposal, priceMode) : documentTTC
   const quoteTTC = calculateTotals(quote.quote.items, {
     discount: quote.quote.discount,
     discountType: quote.quote.discountType,
   }).totalTTC
-  if (toCents(proposalTTC) === toCents(quoteTTC)) return null
+  const sameAsQuote = toCents(proposalTTC) === toCents(quoteTTC)
+  if (details.length === 0 && sameAsQuote) return unchanged
 
-  const lines = [
-    `⚠️ Ce document cite le devis ${quote.quote.number}, mais le total n'est pas le même :`,
-    `• Avec les prix du document : ${formatEuro(proposalTTC)} € TTC (c'est ce qui sera appliqué)`,
-    `• Devis ${quote.quote.number} : ${formatEuro(quoteTTC)} € TTC`,
-  ]
-
-  // Détail des lignes dont le prix a été arrondi par le client
-  const roundedPrices: number[] = []
-  for (const item of data.items) {
-    const quoteLine = findRoundedQuoteLine(item, quote.quote.items)
-    if (!quoteLine || quoteLine.unitPriceTTC == null) continue
-    roundedPrices.push(quoteLine.unitPriceTTC)
-    let detail = `Prix « ${item.description} » : ${formatEuro(item.unitPrice)} € HT ici, ${formatEuro(quoteLine.unitPriceTTC)} € TTC sur le devis`
-    if (quoteLine.quantity !== item.quantity) detail += ` ; quantité : ${item.quantity} ici, ${quoteLine.quantity} sur le devis`
-    lines.push(`${detail}.`)
+  const lines: string[] = []
+  if (details.length > 0) {
+    lines.push(`💡 Prix repris du devis ${number} :`, ...details)
+    lines.push(`Total : ${formatEuro(proposalTTC)} € TTC${sameAsQuote ? ', comme le devis' : ''} (avec les prix du document, on serait à ${formatEuro(documentTTC)} €).`)
   }
-
-  // Comment suivre le devis si l'utilisateur le préfère : une phrase que
-  // l'IA sait traiter (prix TTC énoncé = TTC conservé au centime).
-  if (roundedPrices.length === 1) {
-    lines.push(`Pour suivre le devis, répondez par exemple « prends ${formatEuro(roundedPrices[0])} € TTC comme sur le devis ».`)
-  } else if (roundedPrices.length > 1) {
-    lines.push('Pour suivre le devis, répondez par exemple « prends les prix TTC du devis ».')
+  if (!sameAsQuote) {
+    lines.push(
+      details.length > 0
+        ? `⚠️ Le total reste différent du devis ${number} (${formatEuro(quoteTTC)} € TTC) : vérifiez avant d'appliquer.`
+        : `⚠️ Ce document cite le devis ${number}, mais le total n'est pas le même :\n• Avec les prix du document : ${formatEuro(proposalTTC)} € TTC (c'est ce qui sera appliqué)\n• Devis ${number} : ${formatEuro(quoteTTC)} € TTC`,
+    )
   }
-  return lines.join('\n')
+  return { data: proposal, notice: lines.join('\n') }
 }

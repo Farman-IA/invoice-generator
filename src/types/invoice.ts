@@ -191,8 +191,9 @@ export interface ParsedInvoiceData {
   contactName?: string
   purchaseOrder?: string
   // Numéro du devis cité par le bon de commande (ex: "DEV-2026-035").
-  // Sert UNIQUEMENT à comparer les totaux avec le devis enregistré et à
-  // prévenir l'utilisateur d'un écart — il ne modifie jamais les prix.
+  // L'IA le recopie sans toucher aux prix ; ensuite reconcileWithQuote
+  // (quoteComparison.ts) reprend le prix TTC du devis si le client l'a juste
+  // arrondi en HT, et l'explique dans le chat avant « Appliquer ».
   quoteReference?: string
   codeService?: string
   notes?: string

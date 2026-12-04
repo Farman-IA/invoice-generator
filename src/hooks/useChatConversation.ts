@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useAIParser, type AIParseResult } from '@/hooks/useAIParser'
 import { useAIFileParser } from '@/hooks/useAIFileParser'
 import { formatAppliedData } from '@/lib/formatAppliedData'
-import { buildQuoteMismatchNotice } from '@/lib/quoteComparison'
+import { reconcileWithQuote } from '@/lib/quoteComparison'
 import { storage } from '@/lib/storage'
 import type { ChatTurn } from '@/lib/aiClient'
 import type { ChatMessage } from '@/components/chat/ChatMessages'
@@ -37,17 +37,18 @@ export function useChatConversation(priceMode?: PriceMode) {
   // enableRetry : déclenche le countdown de réessai automatique pour les
   // erreurs réseau (false pour les fichiers : l'utilisateur re-clique).
   const displayParseResult = async (result: AIParseResult, { enableRetry }: { enableRetry: boolean }) => {
-    const parsedData = result.data
-    if (parsedData) {
+    if (result.data) {
       retryAttemptRef.current = 0
+      // Devis cité (ex: bon de commande Ville de Metz) : si le client a juste
+      // arrondi notre prix TTC en HT, la proposition reprend le prix TTC du
+      // devis (décision Farman 04/12/2026 : 75 × 30 = 2 250, comme Pokky).
+      // quoteNotice explique ce changement, ou signale un autre écart, AVANT
+      // l'application : rien n'est fait en silence.
+      const { data: parsedData, notice: quoteNotice } = result.data.quoteReference
+        ? reconcileWithQuote(result.data, await storage.getQuotes(), priceMode ?? 'ht')
+        : { data: result.data, notice: null }
       const summary = formatAppliedData(parsedData)
-      // quoteNotice (alerte devis) : si le document cite un devis enregistré
-      // dont le total diffère, on le dit AVANT l'application. Rien n'est
-      // modifié : la facture suit le document (décision Farman 04/12/2026).
-      const quoteNotice = parsedData.quoteReference
-        ? buildQuoteMismatchNotice(parsedData, await storage.getQuotes(), priceMode ?? 'ht')
-        : null
-      // note = question de l'IA + alerte devis, affichées au-dessus du formulaire
+      // note = question de l'IA + explication devis, affichées au-dessus du formulaire
       const note = [result.message, quoteNotice].filter(Boolean).join('\n\n')
       setMessages(prev => [...prev, {
         id: crypto.randomUUID(),
@@ -55,8 +56,8 @@ export function useChatConversation(priceMode?: PriceMode) {
         // content sert d'historique à l'IA au tour suivant : il doit garder
         // la trace de sa question ET des données déjà extraites, sinon elle
         // "oublie" ce qu'elle a proposé quand l'utilisateur lui répond.
-        // L'alerte y figure aussi : si l'utilisateur répond « prends 30 € TTC
-        // comme sur le devis », l'IA sait de quoi il parle.
+        // L'explication devis y figure aussi : au tour suivant, l'IA sait
+        // que le prix vient du devis et de quel écart on parle.
         content: note ? `${note}\n${summary}` : summary,
         aiNote: note || undefined,
         pendingData: parsedData,
