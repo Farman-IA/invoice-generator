@@ -15,6 +15,22 @@ export const RECURRING_CLIENTS: RecurringClient[] = [
 - N° de commande Univ Lorraine : 10 chiffres commençant par 4500 (ex: 4500821931) → purchaseOrder`,
   },
   {
+    // Ajoutée le 04/12/2026 après le bon de commande 26BG90003 : sans cette
+    // fiche, le code service (CH9) et le contact (Isabelle SOUDIER-SPETZ)
+    // d'une ancienne commande revenaient du carnet au lieu de BG9 / Lydie REPELOWICZ.
+    name: 'Ville de Metz (bons de commande, Chorus Pro - administration publique)',
+    rules: `- clientName : "Ville de Metz". Son adresse de facturation, son SIRET et sa TVA sont repris du carnet.
+- Adresse : ne remplis NI clientAddress, NI clientAddressLine2, NI clientPostalCode, NI clientCity. L'« Adresse de livraison » du bon de commande n'est PAS l'adresse de facturation.
+- SIRET de la mairie : celui sous « Références à rappeler sur Chorus » (21570463600012). Le SIRET sous « Vos références » est celui de NOTRE entreprise : ne le prends JAMAIS.
+- codeService : TOUJOURS le « Service émetteur » du bon de commande (3 caractères, ex : "BG9", "CH9"). Il CHANGE d'une commande à l'autre ; il se lit aussi dans le n° du bon de commande (26BG90003 → BG9). Ne reprends jamais celui d'une autre commande.
+- contactName : la « Personne à contacter » du bon de commande, au format Prénom NOM (ex : "Lydie REPELOWICZ"). Il CHANGE d'une commande à l'autre : ne reprends jamais un ancien contact. La « Signature » n'est pas le contact.
+- clientDepartment : TOUJOURS vide pour ce client.
+- purchaseOrder : le n° du bon de commande (= « N° Engagement », ex : "26BG90003").
+- quoteReference : la « Référence. DEVIS » si elle est remplie (ex : "DEV-2026-035").
+- Prix : recopie le PUHT du bon de commande en unit_ht (ex : 27,28) ; l'application compare elle-même avec le devis cité.
+- Exemple — bon de commande 26BG90003 → clientName: "Ville de Metz", codeService: "BG9", contactName: "Lydie REPELOWICZ", purchaseOrder: "26BG90003", quoteReference: "DEV-2026-035", items: [{description: "Menu complet pour 75 personnes", quantity: 75, amount: 27.28, amountKind: "unit_ht", vatRate: 10}]`,
+  },
+  {
     name: 'APAVE Exploitation France',
     rules: `- Siège : ZI Avenue Gay Lussac BP3, 33370 ARTIGUES PRES BORDEAUX
 - N° de commande APAVE : 10 chiffres commençant par 800 (ex: 8000058218) → purchaseOrder

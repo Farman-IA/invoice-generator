@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useAIParser, type AIParseResult } from '@/hooks/useAIParser'
 import { useAIFileParser } from '@/hooks/useAIFileParser'
 import { formatAppliedData } from '@/lib/formatAppliedData'
+import { removeIssuerFromClient } from '@/lib/issuerGuard'
 import { reconcileWithQuote } from '@/lib/quoteComparison'
 import { storage } from '@/lib/storage'
 import type { ChatTurn } from '@/lib/aiClient'
@@ -39,17 +40,23 @@ export function useChatConversation(priceMode?: PriceMode) {
   const displayParseResult = async (result: AIParseResult, { enableRetry }: { enableRetry: boolean }) => {
     if (result.data) {
       retryAttemptRef.current = 0
+      // Bon de commande : notre propre SIRET / adresse (bloc fournisseur) ne
+      // doivent jamais devenir ceux du client. issuerNotice dit ce qui a été
+      // écarté (incident évité sur le BC Ville de Metz 26BG90003, 04/12/2026).
+      const { data: clientData, notice: issuerNotice } =
+        removeIssuerFromClient(result.data, await storage.getIssuerProfile())
       // Devis cité (ex: bon de commande Ville de Metz) : si le client a juste
       // arrondi notre prix TTC en HT, la proposition reprend le prix TTC du
       // devis (décision Farman 04/12/2026 : 75 × 30 = 2 250, comme Pokky).
       // quoteNotice explique ce changement, ou signale un autre écart, AVANT
       // l'application : rien n'est fait en silence.
-      const { data: parsedData, notice: quoteNotice } = result.data.quoteReference
-        ? reconcileWithQuote(result.data, await storage.getQuotes(), priceMode ?? 'ht')
-        : { data: result.data, notice: null }
+      const { data: parsedData, notice: quoteNotice } = clientData.quoteReference
+        ? reconcileWithQuote(clientData, await storage.getQuotes(), priceMode ?? 'ht')
+        : { data: clientData, notice: null }
       const summary = formatAppliedData(parsedData)
-      // note = question de l'IA + explication devis, affichées au-dessus du formulaire
-      const note = [result.message, quoteNotice].filter(Boolean).join('\n\n')
+      // note = question de l'IA + coordonnées écartées + explication devis,
+      // affichées au-dessus du formulaire
+      const note = [result.message, issuerNotice, quoteNotice].filter(Boolean).join('\n\n')
       setMessages(prev => [...prev, {
         id: crypto.randomUUID(),
         role: 'assistant',

@@ -35,6 +35,14 @@ clôture (idéalement chiffré ou conditionné à un événement).
     finalisation). Pour Cap Compétences, l'ancien contact peut donc revenir si
     le message n'en cite pas. Volontairement gardé : utile pour les clients au
     contact stable (CNRS-SCD, Allianz, Université de Lorraine).
+  - **Ville de Metz (04/12/2026, BC 26BG90003)** : même risque sur le code
+    service (CH9 au carnet, BG9 sur ce bon) et le contact (Isabelle
+    SOUDIER-SPETZ au carnet, Lydie REPELOWICZ sur ce bon). Réduit par la fiche
+    « Ville de Metz » de `aiRecurringClients.ts`, pas supprimé : si l'IA rate le
+    « Service émetteur » ou la « Personne à contacter », l'ancienne valeur revient
+    du carnet (visible avant finalisation). Le garde-fou `issuerGuard.ts` écarte
+    notre SIRET / SIREN / TVA / adresse ; un code postal ou une ville seuls (sans
+    rue) ne sont pas écartés, car un vrai client peut être au 57070.
 - **Raison du report** : hors du correctif demandé ; arbitrage métier client par client.
 - **Critère de clôture** : un nouveau nom parasite constaté via la voie IA, ou
   décision de Farman de fusionner les doublons.
