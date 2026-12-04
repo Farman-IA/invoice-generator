@@ -190,6 +190,10 @@ export interface ParsedInvoiceData {
   clientTvaNumber?: string
   contactName?: string
   purchaseOrder?: string
+  // Numéro du devis cité par le bon de commande (ex: "DEV-2026-035").
+  // Sert UNIQUEMENT à comparer les totaux avec le devis enregistré et à
+  // prévenir l'utilisateur d'un écart — il ne modifie jamais les prix.
+  quoteReference?: string
   codeService?: string
   notes?: string
   deposit?: number

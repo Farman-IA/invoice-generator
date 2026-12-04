@@ -136,6 +136,8 @@ export function validateParsedData(raw: Record<string, unknown>, priceMode: Pric
     clientTvaNumber: sanitizeVatNumber(raw.clientTvaNumber),
     contactName: raw.contactName ? String(raw.contactName) : undefined,
     purchaseOrder: raw.purchaseOrder ? String(raw.purchaseOrder) : undefined,
+    // quoteReference = référence du devis cité ; une chaîne vide devient « absent »
+    quoteReference: raw.quoteReference && String(raw.quoteReference).trim() !== '' ? String(raw.quoteReference).trim() : undefined,
     codeService: raw.codeService ? String(raw.codeService) : undefined,
     notes: raw.notes ? String(raw.notes) : undefined,
     ...(depositValue > 0 ? { deposit: depositValue } : {}),

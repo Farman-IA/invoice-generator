@@ -29,6 +29,7 @@ const TOP_LEVEL_FIELDS: Record<string, FieldSpec> = {
   clientTvaNumber: { kind: 'string', description: 'N° TVA intracommunautaire du client (ex: "FR12345678901"). Uniquement si explicitement mentionné.' },
   contactName: { kind: 'string', description: 'Nom du contact chez le client (ex: "Danielle DEL AGUILA")' },
   purchaseOrder: { kind: 'string', description: 'Numéro de bon de commande (ex: 4500821931 pour Univ Lorraine, 8000058218 pour APAVE)' },
+  quoteReference: { kind: 'string', description: 'Numéro du devis cité par le document (ex: "DEV-2026-035", souvent après « Référence » ou « Devis »). Uniquement s\'il est explicitement écrit. Ne change RIEN aux prix : recopie toujours les prix du document.' },
   codeService: { kind: 'string', description: 'Code service Chorus Pro (obligatoire pour facturer l\'administration publique française, ex: UL1AVECEJ pour Université de Lorraine)' },
   notes: { kind: 'string', description: 'Notes ou commentaires' },
   deposit: { kind: 'number', description: 'Montant de l\'acompte déjà versé par le client, en euros. 0 si aucun acompte.' },

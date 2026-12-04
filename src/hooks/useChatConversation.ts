@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import { useAIParser, type AIParseResult } from '@/hooks/useAIParser'
 import { useAIFileParser } from '@/hooks/useAIFileParser'
 import { formatAppliedData } from '@/lib/formatAppliedData'
+import { buildQuoteMismatchNotice } from '@/lib/quoteComparison'
+import { storage } from '@/lib/storage'
 import type { ChatTurn } from '@/lib/aiClient'
 import type { ChatMessage } from '@/components/chat/ChatMessages'
 import type { PriceMode } from '@/types/invoice'
@@ -34,19 +36,29 @@ export function useChatConversation(priceMode?: PriceMode) {
   // Affiche le résultat de l'IA dans le chat — partagé entre texte et fichier.
   // enableRetry : déclenche le countdown de réessai automatique pour les
   // erreurs réseau (false pour les fichiers : l'utilisateur re-clique).
-  const displayParseResult = (result: AIParseResult, { enableRetry }: { enableRetry: boolean }) => {
+  const displayParseResult = async (result: AIParseResult, { enableRetry }: { enableRetry: boolean }) => {
     const parsedData = result.data
     if (parsedData) {
       retryAttemptRef.current = 0
       const summary = formatAppliedData(parsedData)
+      // quoteNotice (alerte devis) : si le document cite un devis enregistré
+      // dont le total diffère, on le dit AVANT l'application. Rien n'est
+      // modifié : la facture suit le document (décision Farman 04/12/2026).
+      const quoteNotice = parsedData.quoteReference
+        ? buildQuoteMismatchNotice(parsedData, await storage.getQuotes(), priceMode ?? 'ht')
+        : null
+      // note = question de l'IA + alerte devis, affichées au-dessus du formulaire
+      const note = [result.message, quoteNotice].filter(Boolean).join('\n\n')
       setMessages(prev => [...prev, {
         id: crypto.randomUUID(),
         role: 'assistant',
         // content sert d'historique à l'IA au tour suivant : il doit garder
         // la trace de sa question ET des données déjà extraites, sinon elle
         // "oublie" ce qu'elle a proposé quand l'utilisateur lui répond.
-        content: result.message ? `${result.message}\n${summary}` : summary,
-        aiNote: result.message ?? undefined,
+        // L'alerte y figure aussi : si l'utilisateur répond « prends 30 € TTC
+        // comme sur le devis », l'IA sait de quoi il parle.
+        content: note ? `${note}\n${summary}` : summary,
+        aiNote: note || undefined,
         pendingData: parsedData,
       }])
     } else if (result.message) {
@@ -72,14 +84,14 @@ export function useChatConversation(priceMode?: PriceMode) {
       .filter(m => m.role !== 'error')
       .map(m => ({ role: m.role as ChatTurn['role'], content: m.content }))
     const result = await parse(text, history, priceMode)
-    displayParseResult(result, { enableRetry: true })
+    await displayParseResult(result, { enableRetry: true })
   }
 
   const sendFile = async (file: File) => {
     // Message "utilisateur" décoratif avec le nom du fichier
     addMessage({ role: 'user', content: `📎 ${file.name}` })
     const result = await parseFile(file, priceMode)
-    displayParseResult(result, { enableRetry: false })
+    await displayParseResult(result, { enableRetry: false })
   }
 
   // Retire le dernier message d'erreur et renvoie le texte à rejouer

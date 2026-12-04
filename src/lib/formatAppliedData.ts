@@ -17,6 +17,7 @@ export function formatAppliedData(data: ParsedInvoiceData): string {
     lines.push(clientLine)
   }
   if (data.purchaseOrder) lines.push(`Bon de commande : ${data.purchaseOrder}`)
+  if (data.quoteReference) lines.push(`Devis cité : ${data.quoteReference}`)
   if (data.codeService) lines.push(`Code service (Chorus Pro) : ${data.codeService}`)
   if (data.items?.length) {
     data.items.forEach(item => {
