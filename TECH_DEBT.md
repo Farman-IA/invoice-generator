@@ -6,6 +6,21 @@ clôture (idéalement chiffré ou conditionné à un événement).
 
 ## Ouvertes
 
+### 2026-12-04 — Suggestions revue « alerte écart BC / devis » (non bloquantes)
+- **Périmètre** (`src/lib/quoteComparison.ts`, `useChatConversation.ts`) :
+  - **Alerte figée** : le total « avec les prix du document » est calculé à
+    l'arrivée de la réponse IA. Si l'utilisateur modifie l'aperçu avant
+    « Appliquer », l'alerte garde l'ancien chiffre (le « Total TTC » de
+    l'aperçu, lui, reste juste).
+  - **Mode devis** : sur l'éditeur de devis, dicter un n° de devis existant
+    peut déclencher l'alerte (« Ce document cite le devis… »). Sans danger,
+    rien n'est modifié, mais le texte est pensé pour une facture.
+  - **Mode TTC** : pas de test de l'alerte quand la facture est saisie en TTC.
+- **Raison du report** : hors du cas demandé (facture issue d'un BC) ; aucune
+  donnée n'est jamais modifiée par l'alerte.
+- **Critère de clôture** : une alerte trompeuse constatée par Farman, ou un
+  passage sur le chat IA des devis.
+
 ### 2026-11-07 — Suites de l'incident FAC-2026-259 (nom parasite dans « Service »)
 - **Périmètre** :
   - **Doublon carnet** : « Cap Compétences » et « CAP COMPETENCES » sont 2 fiches
