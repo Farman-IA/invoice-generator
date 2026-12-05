@@ -1,5 +1,6 @@
 import { validateParsedData } from './aiValidation'
 import { formatError } from './aiClient'
+import { ClaudeStopError } from './aiClientAnthropic'
 import type { AIProvider, ParsedInvoiceData, PriceMode } from '@/types/invoice'
 
 export interface AIParseResult {
@@ -35,6 +36,11 @@ export function finalizeAIResponse(rawJson: string, priceMode: PriceMode): AIPar
 }
 
 export function toAIErrorResult(err: unknown, provider: AIProvider): AIParseResult {
-  const isRetryable = err instanceof Error && /429|rate|quota|network|fetch|failed/i.test(err.message)
+  // Refus ou réponse coupée de Claude : message déjà rédigé, on l'affiche tel quel.
+  // Pas de bouton "Réessayer" : renvoyer la même demande donnerait le même résultat.
+  if (err instanceof ClaudeStopError) {
+    return { data: null, message: null, error: err.message, isRetryable: false }
+  }
+  const isRetryable = err instanceof Error && /429|rate|quota|network|fetch|failed|connection/i.test(err.message)
   return { data: null, message: null, error: formatError(err, provider), isRetryable }
 }

@@ -1,17 +1,15 @@
 import { GoogleGenAI } from '@google/genai'
 import OpenAI from 'openai'
+import Anthropic from '@anthropic-ai/sdk'
+import { providerFromModel } from './aiProviders'
 import type { AIProvider, AIModel } from '@/types/invoice'
+
+// Ré-export : la détection par préfixe vit désormais dans le catalogue des fournisseurs
+export { inferProviderFromKey } from './aiProviders'
 
 export interface ApiKeyValidationResult {
   isValid: boolean
   error: string | null
-}
-
-export function inferProviderFromKey(apiKey: string): AIProvider {
-  const trimmed = apiKey.trim()
-  if (trimmed.startsWith('sk-')) return 'openai'
-  if (trimmed.startsWith('AIza')) return 'google'
-  return 'google'
 }
 
 export async function validateApiKey(
@@ -22,14 +20,19 @@ export async function validateApiKey(
 
   // Compatibilité ascendante : si on reçoit un nom de modèle, on déduit le provider.
   let provider: AIProvider
-  if (providerOrModel === 'google' || providerOrModel === 'openai') {
+  if (providerOrModel === 'google' || providerOrModel === 'openai' || providerOrModel === 'anthropic') {
     provider = providerOrModel
   } else {
-    provider = providerOrModel.startsWith('gpt') ? 'openai' : 'google'
+    provider = providerFromModel(providerOrModel)
   }
 
   try {
-    if (provider === 'openai') {
+    if (provider === 'anthropic') {
+      // Claude : on demande la liste des modèles, appel GRATUIT (aucun jeton
+      // facturé) qui échoue en 401 si la clé est fausse ou révoquée.
+      const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 0 })
+      await client.models.list({ limit: 1 })
+    } else if (provider === 'openai') {
       const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true })
       await openai.chat.completions.create({
         model: 'gpt-4o-mini',

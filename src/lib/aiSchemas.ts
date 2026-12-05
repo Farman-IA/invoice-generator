@@ -3,8 +3,8 @@ import type { PriceMode } from '@/types/invoice'
 
 // Source de verite unique des champs facture envoyes a l'IA.
 // kind = 'string' | 'number' | 'enum' (enum = liste fermee de valeurs string).
-// Les schemas Gemini et OpenAI sont generes a partir de cette table —
-// ajouter un champ ici le rend disponible pour les deux providers.
+// Les schemas Gemini, OpenAI et Claude sont generes a partir de cette table —
+// ajouter un champ ici le rend disponible pour les trois providers.
 type FieldKind = 'string' | 'number' | 'enum'
 interface FieldSpec { kind: FieldKind; description: string; enumValues?: readonly string[] }
 
@@ -114,4 +114,48 @@ export function buildOpenAIInvoiceSchema(priceMode: PriceMode) {
     },
     required: [...topLevelKeys, 'items'],
   } as const
+}
+
+export function buildAnthropicInvoiceSchema(priceMode: PriceMode) {
+  // Claude "compile" le schéma avant de répondre, et chaque champ FACULTATIF
+  // double à peu près le travail. Constaté le 05/12/2026 : 16 champs
+  // facultatifs → 30 s puis erreur 400 « Schema is too complex », sans
+  // aucune réponse. Pas de "type ou null" non plus (16 au maximum).
+  // Donc ici TOUT est obligatoire : une info absente vaut "" (texte),
+  // 0 (acompte) ou [] (lignes). Le code traite déjà "" comme absent
+  // (aiValidation), exactement comme les null d'OpenAI : rien n'est écrasé.
+  // Chaque ligne garde amount + amountKind : l'IA qualifie, le code calcule.
+  const jsonType = (k: FieldKind) => k === 'number' ? 'number' : 'string'
+  const toProps = (fields: Record<string, FieldSpec>, emptyHint: boolean) =>
+    Object.fromEntries(
+      Object.entries(fields).map(([name, spec]) => [
+        name,
+        {
+          type: jsonType(spec.kind),
+          description: emptyHint && spec.kind === 'string' && name !== 'message'
+            ? `${spec.description}. "" si l'information n'est pas dans le texte.`
+            : spec.description,
+          ...(spec.kind === 'enum' ? { enum: [...(spec.enumValues ?? [])] } : {}),
+        },
+      ]),
+    )
+
+  return {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      ...toProps(TOP_LEVEL_FIELDS, true),
+      items: {
+        type: 'array',
+        description: 'Lignes de la facture. [] si aucune ligne.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: toProps(itemFields(priceMode), false),
+          required: ITEM_REQUIRED,
+        },
+      },
+    },
+    required: [...Object.keys(TOP_LEVEL_FIELDS), 'items'],
+  }
 }

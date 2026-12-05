@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { storage } from '@/lib/storage'
 import { getProvider, callGemini, callOpenAI, type ChatTurn } from '@/lib/aiClient'
+import { callAnthropic } from '@/lib/aiClientAnthropic'
 import { buildSystemPrompt } from '@/lib/aiPrompt'
 import { finalizeAIResponse, toAIErrorResult, type AIParseResult } from '@/lib/aiResult'
 import type { AISettings, PriceMode } from '@/types/invoice'
@@ -44,7 +45,9 @@ export function useAIParser() {
       const recentHistory = history.slice(-10)
 
       let rawJson: string
-      if (provider === 'openai') {
+      if (provider === 'anthropic') {
+        rawJson = await callAnthropic(currentSettings.apiKey, currentSettings.model, systemPrompt, recentHistory, text, priceMode)
+      } else if (provider === 'openai') {
         rawJson = await callOpenAI(currentSettings.apiKey, currentSettings.model, systemPrompt, recentHistory, text, priceMode)
       } else {
         rawJson = await callGemini(currentSettings.apiKey, currentSettings.model, systemPrompt, recentHistory, text, priceMode)

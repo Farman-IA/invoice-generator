@@ -3,39 +3,16 @@ import { Eye, EyeOff, Loader2, CheckCircle2, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { storage } from '@/lib/storage'
 import { validateApiKey } from '@/lib/aiKeyValidation'
+import { PROVIDERS, MODELS_BY_PROVIDER, DEFAULT_MODEL, providerFromModel } from '@/lib/aiProviders'
 import type { AISettings, AIProvider, AIModel } from '@/types/invoice'
 
 interface AISettingsSectionProps {
   onSettingsChange?: (settings: AISettings) => void
 }
 
-const PROVIDERS: { value: AIProvider; label: string; keyHint: string; keyUrl: string }[] = [
-  { value: 'google', label: 'Google Gemini', keyHint: 'AIza...', keyUrl: 'https://aistudio.google.com/apikey' },
-  { value: 'openai', label: 'OpenAI (ChatGPT)', keyHint: 'sk-...', keyUrl: 'https://platform.openai.com/api-keys' },
-]
-
-const MODELS_BY_PROVIDER: Record<AIProvider, { value: AIModel; label: string }[]> = {
-  google: [
-    { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (rapide, économique)' },
-    { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (plus précis)' },
-  ],
-  openai: [
-    { value: 'gpt-5.4-mini', label: 'GPT-5.4 mini (rapide, fiable — recommandé)' },
-    { value: 'gpt-5.4', label: 'GPT-5.4 (le plus précis, plus cher)' },
-    { value: 'gpt-4o-mini', label: 'GPT-4o mini (ancienne génération, économique)' },
-    { value: 'gpt-4o', label: 'GPT-4o (ancienne génération)' },
-  ],
-}
-
-const DEFAULT_MODEL: Record<AIProvider, AIModel> = {
-  google: 'gemini-2.5-flash',
-  openai: 'gpt-5.4-mini',
-}
-
+// Devine le fournisseur des réglages enregistrés (champ "provider", sinon nom du modèle)
 function inferProvider(settings: { provider?: AIProvider; model: AIModel } | null): AIProvider {
-  if (settings?.provider) return settings.provider
-  if (settings?.model?.startsWith('gpt')) return 'openai'
-  return 'google'
+  return settings?.provider ?? providerFromModel(settings?.model)
 }
 
 export function AISettingsSection({ onSettingsChange }: AISettingsSectionProps) {
@@ -103,7 +80,7 @@ export function AISettingsSection({ onSettingsChange }: AISettingsSectionProps) 
   const handleProviderChange = (value: AIProvider) => {
     setProvider(value)
     // À chaque switch de provider, on remet le modèle par défaut et on invalide la clé
-    // (la clé Gemini ne marche pas pour OpenAI et inversement).
+    // (une clé Gemini ne marche ni pour OpenAI ni pour Claude, etc.).
     const newModel = DEFAULT_MODEL[value]
     setModel(newModel)
     setKeyValid(null)

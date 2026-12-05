@@ -2,11 +2,11 @@ import { GoogleGenAI } from '@google/genai'
 import OpenAI from 'openai'
 import { toast } from 'sonner'
 import { buildInvoiceSchema, buildOpenAIInvoiceSchema } from './aiSchemas'
+import { providerFromModel } from './aiProviders'
 import type { AIModel, AIProvider, AISettings, PriceMode } from '@/types/invoice'
 
 export function getProvider(settings: Pick<AISettings, 'provider' | 'model'>): AIProvider {
-  if (settings.provider) return settings.provider
-  return settings.model.startsWith('gpt') ? 'openai' : 'google'
+  return settings.provider ?? providerFromModel(settings.model)
 }
 
 // Nom lisible du modèle, affiché en badge dans l'en-tête du chat pour que
@@ -19,6 +19,8 @@ const MODEL_LABELS: Record<AIModel, string> = {
   'gpt-4o': 'GPT-4o',
   'gpt-5.4-mini': 'GPT-5.4 mini',
   'gpt-5.4': 'GPT-5.4',
+  'claude-haiku-5-5': 'Claude Haiku 5.5',
+  'claude-sonnet-5-5': 'Claude Sonnet 5.5',
 }
 
 export function modelLabel(model: AIModel): string {
@@ -27,17 +29,19 @@ export function modelLabel(model: AIModel): string {
 
 // Retry automatique sur 503 (serveurs surchargés) :
 // jusqu'à 2 nouvelles tentatives (attente 2s puis 4s). Le timeout
-// de 30s s'applique PAR tentative, pas au total.
+// (30s par défaut) s'applique PAR tentative, pas au total.
+// timeoutMs = délai d'attente maximal d'une tentative, en millisecondes.
 export async function callWithRetry<T>(
   fn: () => Promise<T>,
   providerLabel: string,
   maxRetries = 2,
+  timeoutMs = 30000,
 ): Promise<T> {
   let attempt = 0
   while (true) {
     try {
       const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Timeout : l\'IA n\'a pas répondu en 30 secondes')), 30000)
+        setTimeout(() => reject(new Error(`Timeout : l'IA n'a pas répondu en ${timeoutMs / 1000} secondes`)), timeoutMs)
       )
       return await Promise.race([fn(), timeoutPromise])
     } catch (err) {
@@ -115,22 +119,31 @@ export function formatError(err: unknown, provider: AIProvider): string {
   if (!(err instanceof Error)) return 'Erreur inattendue. Réessayez.'
   const msg = err.message.toLowerCase()
   const isGoogle = provider === 'google'
-  const providerName = isGoogle ? 'Gemini' : 'OpenAI'
+  const isClaude = provider === 'anthropic'
+  const providerName = isGoogle ? 'Gemini' : isClaude ? 'Claude' : 'OpenAI'
+  // Claude : crédits épuisés ou plafond de dépense de l'espace atteint (erreur 400)
+  if (isClaude && (msg.includes('credit balance') || msg.includes('usage limit')))
+    return 'Crédits Claude épuisés ou plafond de dépense atteint. Vérifiez sur console.anthropic.com → Billing / Limits.'
   if (msg.includes('api key') || msg.includes('401') || msg.includes('unauthorized'))
     return 'Clé API invalide. Vérifiez-la dans Réglages → Mon profil.'
   if (msg.includes('429') || msg.includes('rate') || msg.includes('quota')) {
     if (isGoogle)
       return 'Quota API dépassé. La clé gratuite Gemini est limitée à ~15 requêtes/min. Attendez 1-2 minutes avant de réessayer.'
+    if (isClaude)
+      return 'Limite Claude atteinte (trop de requêtes, ou plafond de dépense de l\'espace atteint). Vérifiez sur console.anthropic.com → Billing / Limits.'
     return 'Quota OpenAI dépassé ou crédits insuffisants. Vérifiez vos crédits sur platform.openai.com/billing.'
   }
   if (msg.includes('503') || msg.includes('unavailable') || msg.includes('overloaded')) {
     if (isGoogle)
       return 'Serveurs Gemini surchargés (503). Réessayez dans 30-60 secondes, ou basculez sur OpenAI dans Réglages.'
+    if (isClaude)
+      return 'Serveurs Claude surchargés. Réessayez dans 30-60 secondes, ou basculez sur OpenAI dans Réglages.'
     return 'Serveurs OpenAI surchargés (503). Réessayez dans 30-60 secondes, ou basculez sur Gemini dans Réglages.'
   }
   if (msg.includes('500') || msg.includes('internal'))
     return `Erreur côté ${providerName} (500). Réessayez dans quelques instants.`
-  if (msg.includes('network') || msg.includes('fetch') || msg.includes('failed'))
+  // 'connection' : le SDK Claude (et OpenAI) écrit « Connection error. » si internet coupe
+  if (msg.includes('network') || msg.includes('fetch') || msg.includes('failed') || msg.includes('connection'))
     return 'Erreur réseau. Vérifiez votre connexion internet.'
   if (msg.includes('404') || msg.includes('model not found') || msg.includes('models/'))
     return 'Modèle IA non disponible. Essayez un autre modèle dans les réglages.'

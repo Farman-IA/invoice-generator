@@ -8,6 +8,7 @@ import { GoogleGenAI } from '@google/genai'
 import OpenAI from 'openai'
 import { storage } from '@/lib/storage'
 import { getProvider, callWithRetry } from '@/lib/aiClient'
+import { callAnthropicWithFile } from '@/lib/aiClientAnthropic'
 import { buildInvoiceSchema, buildOpenAIInvoiceSchema } from '@/lib/aiSchemas'
 import { buildSystemPrompt } from '@/lib/aiPrompt'
 import { finalizeAIResponse, toAIErrorResult } from '@/lib/aiResult'
@@ -154,7 +155,9 @@ export function useAIFileParser() {
       const systemPrompt = buildSystemPrompt(priceMode)
 
       let rawJson: string
-      if (provider === 'openai') {
+      if (provider === 'anthropic') {
+        rawJson = await callAnthropicWithFile(settings.apiKey, settings.model, systemPrompt, file, FILE_USER_PROMPT, priceMode)
+      } else if (provider === 'openai') {
         rawJson = await callOpenAIWithFile(settings.apiKey, settings.model, systemPrompt, file, priceMode)
       } else {
         rawJson = await callGeminiWithFile(settings.apiKey, settings.model, systemPrompt, file, priceMode)

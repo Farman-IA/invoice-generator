@@ -6,6 +6,21 @@ clôture (idéalement chiffré ou conditionné à un événement).
 
 ## Ouvertes
 
+### 2026-12-04 — Suites de l'ajout de Claude (Anthropic) comme 3e fournisseur IA
+- **Chat qui ne voit pas la clé tout de suite** (`useAIParser.ts`, antérieur à
+  Claude, vaut pour les 3 fournisseurs) : les réglages IA sont lus une seule
+  fois à l'ouverture de l'appli. Une clé enregistrée dans Réglages → Mon profil
+  n'apparaît dans le chat qu'après rechargement de la page (sinon le chat
+  redemande la clé). Constaté pendant la preuve navigateur.
+- **Repli en cas de refus à tort** (`aiClientAnthropic.ts`) : Anthropic propose
+  une option bêta `fallbacks: "default"` qui relance automatiquement la demande
+  sur un autre modèle quand Sonnet refuse à tort. Non activée : option bêta,
+  coût supplémentaire possible, accord de Farman requis.
+- **Raison du report** : hors du périmètre demandé ; le refus affiche déjà un
+  message clair qui invite à reformuler ou changer de modèle.
+- **Critère de clôture** : Farman bute sur la clé non vue par le chat, ou
+  constate un refus injustifié de Claude sur un vrai document.
+
 ### 2026-12-04 — Suggestions revue « prix du devis repris / écart BC » (non bloquantes)
 - **Périmètre** (`src/lib/quoteComparison.ts`, `useChatConversation.ts`) :
   - **Texte figé** : l'explication (« 💡 Prix repris… », « ⚠️ … ») est
